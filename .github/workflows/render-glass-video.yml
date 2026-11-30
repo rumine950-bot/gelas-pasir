@@ -1,0 +1,50 @@
+name: Render Glass Video from ZIP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: extracted/glass-video/package-lock.json
+
+      - name: Install system dependencies (FFmpeg / Chromium if needed)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg unzip
+
+      - name: Extract ZIP archive
+        run: |
+          mkdir -p extracted
+          unzip -o glass-video-siap-render.zip -d extracted
+          ls -la extracted/glass-video
+
+      - name: Install project dependencies
+        working-directory: extracted/glass-video
+        run: npm ci
+
+      - name: Render video
+        working-directory: extracted/glass-video
+        run: |
+          # Lihat isi package.json / render.bat untuk memastikan script render yang dipakai
+          cat package.json
+          # Contoh jika memakai npm run build / render atau Remotion:
+          # npx remotion render src/index.jsx Full out/output.mp4
+          npm run render --if-present || npm run build
+
+      - name: Upload rendered video artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-video-output
+          path: |
+            extracted/glass-video/out/*.mp4
+            extracted/glass-video/*.mp4
