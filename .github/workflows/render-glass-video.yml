@@ -2,6 +2,10 @@ name: Render Glass Video from ZIP
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/render-glass-video.yml"
+      - "glass-video-siap-render.zip"
 
 jobs:
   render:
@@ -10,14 +14,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-     uses: actions/setup-node@v4
-     with:
-       node-version: "20"
-          cache: "npm"
-          cache-dependency-path: extracted/glass-video/package-lock.json
+      - name: Verify ZIP exists
+        run: |
+          ls -lh glass-video-siap-render.zip
 
-      - name: Install system dependencies (FFmpeg / Chromium if needed)
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg unzip
@@ -28,6 +34,14 @@ jobs:
           unzip -o glass-video-siap-render.zip -d extracted
           ls -la extracted/glass-video
 
+      - name: Inspect package.json and render.bat
+        working-directory: extracted/glass-video
+        run: |
+          echo "=== package.json ==="
+          cat package.json
+          echo "=== render.bat ==="
+          cat render.bat || true
+
       - name: Install project dependencies
         working-directory: extracted/glass-video
         run: npm ci
@@ -35,16 +49,23 @@ jobs:
       - name: Render video
         working-directory: extracted/glass-video
         run: |
-          # Lihat isi package.json / render.bat untuk memastikan script render yang dipakai
-          cat package.json
-          # Contoh jika memakai npm run build / render atau Remotion:
-          # npx remotion render src/index.jsx Full out/output.mp4
-          npm run render --if-present || npm run build
+          # Sesuaikan perintah di bawah ini jika package.json memakai nama script lain (misal: npm run build / remotion)
+          if grep -q '"render"' package.json; then
+            npm run render
+          elif grep -q '"build"' package.json; then
+            npm run build
+          else
+            echo "Periksa nama script di package.json dan render.bat pada log langkah sebelumnya."
+            exit 1
+          fi
 
       - name: Upload rendered video artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: glass-video-output
+          if-no-files-found: ignore
           path: |
             extracted/glass-video/out/*.mp4
+            extracted/glass-video/dist/*.mp4
             extracted/glass-video/*.mp4
